@@ -63,6 +63,13 @@ jobs:
             "dist/Caretakers-Multiplayer-Setup-$env:VERSION.exe" "dist/Caretakers-Multiplayer-$env:VERSION-manual.zip" `
             dist/SHA256SUMS.txt --latest
 
+      - name: Post on Discord
+        if: github.ref_type == 'tag'
+        continue-on-error: true
+        env:
+          NIGHTLY_WEBHOOK: ${{ secrets.NIGHTLY_WEBHOOK }}
+        run: python .github/discord_nightly.py $env:VERSION
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
