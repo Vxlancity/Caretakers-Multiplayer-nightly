@@ -80,6 +80,8 @@ M.worlds, M.spSlots = {}, {}
 M.onJoinedHost, M.onJoinRequest, M.onLeave = nil, nil, nil
 -- The player's own name (menu, hello/welcome, LAN) and the other player's.
 M.playerName, M.peerName = "", nil
+-- Host, experimental 4 players: msg.from -> that guest's name (hello, pname).
+M.guestNames = {}
 -- "online" (Steam) or "lan" while hosting.
 M.hostMode = nil
 -- LAN servers heard recently: addr -> { addr, world, name, version, t }.
@@ -827,6 +829,7 @@ local function leave()
     net.send("save", "guard", "off")
     net.send("steam", "leave")
     role, world, home, hostWorld, joinPeer, M.peerName, M.hostMode, hostCopy = nil, nil, nil, nil, nil, nil, nil, nil
+    M.guestNames = {}
     firstSave, saveWatch, M.saveResult, afterSave, M.leaveResult = false, nil, nil, nil, nil
     guestWaiting, sendState, wasInMp, onTitleSince, sentName, sentSinceHello = false, nil, false, nil, nil, false
     sentSlots = nil
@@ -1054,14 +1057,18 @@ function M.handle(msg)
     elseif kind == "hello" then
         if role == "host" then
             sentSinceHello = false
+            local name = msg[5] ~= "" and msg[5] or nil
+            -- Experimental 4 players: msg.from names the guest that said hello.
+            if msg.from then M.guestNames[msg.from] = name end
             compareMods(msg[4], msg[3])
             compareReleases(msg[6])
-            M.peerName = msg[5] ~= "" and msg[5] or nil
-            net.send("welcome", M.VERSION, readModList(), M.playerName, RELEASE)
-            options.send()
+            M.peerName = name
+            -- The answer goes to that guest only (all guests when msg.from is nil).
+            net.send_to(msg.from, "welcome", M.VERSION, readModList(), M.playerName, RELEASE)
+            options.send(msg.from)
             -- The mods come before the world: a world saved with a mod the
             -- guest does not have breaks there.
-            modsync.hostHello()
+            modsync.hostHello(msg.from)
             if not sendState and modsync.guestReady() then guestWaiting = true end
         end
         return true
@@ -1098,7 +1105,10 @@ function M.handle(msg)
         end
         return true
     elseif kind == "pname" then
-        M.peerName = msg[3] ~= "" and msg[3] or M.peerName
+        if msg[3] ~= "" then
+            if msg.from then M.guestNames[msg.from] = msg[3] end
+            M.peerName = msg[3]
+        end
         return true
     elseif kind == "worldname" then
         hostWorld = msg[3]

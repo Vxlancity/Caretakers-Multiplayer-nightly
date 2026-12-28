@@ -36,8 +36,7 @@ end
 local QUIET_ALLOWED = { pos = true, ping = true, pong = true, hello = true, welcome = true }
 M.quietUntil = 0
 
-function M.send(kind, ...)
-    if os.clock() < M.quietUntil and not QUIET_ALLOWED[kind] then return true end
+local function build(kind, ...)
     seq = seq + 1
     local parts = { kind, tostring(seq) }
     -- select, not ipairs({...}): ipairs stops at the first nil, which silently
@@ -49,7 +48,20 @@ function M.send(kind, ...)
         local v = select(i, ...)
         parts[#parts + 1] = v == nil and "" or tostring(v)
     end
-    return M.writeLine(table.concat(parts, "|"))
+    return table.concat(parts, "|")
+end
+
+function M.send(kind, ...)
+    if os.clock() < M.quietUntil and not QUIET_ALLOWED[kind] then return true end
+    return M.writeLine(build(kind, ...))
+end
+
+-- EXPERIMENTAL 4 players: one guest only, the peer name from msg.from (coopnet
+-- writes to|<peer>|<line>). Without a peer it is an ordinary send to everyone.
+function M.send_to(peer, kind, ...)
+    if not peer or peer == "" then return M.send(kind, ...) end
+    if os.clock() < M.quietUntil and not QUIET_ALLOWED[kind] then return true end
+    return M.writeLine("to|" .. tostring(peer) .. "|" .. build(kind, ...))
 end
 
 function M.writeLine(line)
@@ -117,9 +129,20 @@ function M.receive()
         if line:sub(1, 9) == "iofull|0|" then
             trimOut(line)
         elseif line:sub(1, 9) ~= "iotrim|0|" then
+            -- EXPERIMENTAL 4 players: with more than one guest coopnet writes
+            -- from|<peer>|<line>. The peer is kept as msg.from; the fields stay
+            -- where they were, so every handler reads msg[1], msg[2], ... as before.
+            local from, body = nil, line
+            if body:sub(1, 5) == "from|" then
+                from = body:match("^from|([^|]*)|")
+                body = body:match("^from|[^|]*|(.*)$") or ""
+            end
             local fields = {}
-            for part in (line .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = part end
-            if #fields >= 2 then msgs[#msgs + 1] = fields end
+            for part in (body .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = part end
+            if #fields >= 2 then
+                if from and from ~= "" then fields.from = from end
+                msgs[#msgs + 1] = fields
+            end
         end
     end
     if inOffset >= IO_LIMIT and inOffset == size then

@@ -125,17 +125,18 @@ end
 function M.own() return own or {} end
 
 -- Host: the guest joined. Say what we have and hold the world until it answers
--- (lobby asks M.guestReady before it sends).
-function M.hostHello()
+-- (lobby asks M.guestReady before it sends). `to` (msg.from, experimental
+-- 4 players): only that guest; nil: everyone.
+function M.hostHello(to)
     if not own then
         pendingHello = true
-        net.send("modpack", "manifest")
+        net.send_to(to, "modpack", "manifest")
         return
     end
     pendingHello = false
     local n = count(own)
     if n == 0 then return end          -- nothing to ask about
-    net.send("modman", encode(own))
+    net.send_to(to, "modman", encode(own))
     askedAt, answeredAt = os.clock(), nil
     log("mods: %d own mods offered to the guest", n)
 end

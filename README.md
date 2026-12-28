@@ -17,6 +17,7 @@ This fork can open a session for 4 players (host and 3 guests). It is **off by d
 - **Host:** Multiplayer > Options > *Experimental: 4 players* > *4 players on (experimental)*. Then host as usual.
 - **Guests:** join the same way as before. All players need the same version.
 - Only the connection, the player limit and the world transfer to each guest are made for more than one guest. Most of the in-game sync is still written for 2 players, so with 3 or 4 players things can be missing or wrong in the other games. Use it for testing only.
+- With the option on, a line from a guest carries who sent it (from the network into the mod as `msg.from`), and the host answers a guest that joins directly instead of to all guests. The host's game still keeps one "other player", so the in-game state is not yet kept apart for each guest.
 - **Off (default):** the mod works exactly as before, for 2 players. A player without a free place sees that the game is full.
 
 The source here is a copy, replaced with every nightly. Pull requests go to the [main repo](https://github.com/Bemno/Caretakers-Multiplayer).

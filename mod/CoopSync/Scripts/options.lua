@@ -82,8 +82,9 @@ function M.text(key, asGuest)
 end
 
 -- Sent by the host to a guest that has joined, and again after every change.
-function M.send()
-    net.send("opts", encode(own))
+-- `to` (msg.from, experimental 4 players): only that guest; nil: everyone.
+function M.send(to)
+    net.send_to(to, "opts", encode(own))
 end
 
 -- The value alone, for the multiplayer window's list box (its header names the setting).
