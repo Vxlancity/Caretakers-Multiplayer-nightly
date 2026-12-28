@@ -213,3 +213,38 @@ def test_bridge_slots_and_world_save_go_to_the_new_guest(tmp_path):
     b.step()
     b.leave()
     assert (b.max_guests, link.max_guests) == (1, 1)
+
+
+def test_bridge_guest_messages_carry_the_sender_id(tmp_path):
+    """With the 4-player option on, the mod sees which guest sent each line.
+    Default (2 players): the lines are as before, with no sender."""
+    link = FakeLink()
+    b = _bridge(tmp_path, link)
+    link.inbox = [("g1", b"door|1|x")]
+    b.step()
+    assert _in(b) == "door|1|x\n"
+    open(b.in_path, "wb").close()
+
+    _lua(b, "steam|1|slots|4")
+    b.step()
+    link.inbox = [("g2", b"hello|1"), ("g2", b"door|2|A"), ("g3", b"hello|1"), ("g3", b"door|3|B")]
+    b.step()
+    assert _in(b) == "from|g2|hello|1\nfrom|g2|door|2|A\nfrom|g3|hello|1\nfrom|g3|door|3|B\n"
+    assert b.last_hello_peer == "g3"
+
+    # A LAN guest's sender is its address.
+    link.inbox = [(('10.0.0.2', 47020), b"pos|4|1|2|3")]
+    b.step()
+    assert _in(b).endswith("from|lan:10.0.0.2:47020|pos|4|1|2|3\n")
+
+    # net.send_to(peer, ...) from the mod goes to that guest only; a LAN
+    # address goes back to the link as (ip, port).
+    _lua(b, "to|g2|welcome|5|0.4|Host")
+    _lua(b, "to|lan:10.0.0.2:47020|pong|6|1")
+    b.step()
+    assert link.sent_to == [("g2", b"welcome|5|0.4|Host"), (('10.0.0.2', 47020), b"pong|6|1")]
+    assert link.sent == []
+    # A to| line with no usable peer goes nowhere.
+    _lua(b, "to||welcome|7|x")
+    b.step()
+    assert len(link.sent_to) == 2 and link.sent == []

@@ -254,6 +254,26 @@ class NoSteamLink:
         pass
 
 
+def peer_key(sender):
+    """Stable name for a link's sender, as the mod sees it: the Steam id as text,
+    or lan:ip:port for a LAN guest. net.lua puts it in msg.from."""
+    if isinstance(sender, tuple):
+        return f"lan:{sender[0]}:{sender[1]}"
+    return str(sender)
+
+
+def peer_target(text):
+    """The link's own sender value again: (ip, port) for a LAN guest, a Steam id
+    as a number, or the text as it is (test links use names)."""
+    if text.startswith("lan:"):
+        host, _, port = text[4:].rpartition(":")
+        return (host, int(port)) if host and port.isdigit() else None
+    try:
+        return int(text)
+    except ValueError:
+        return text or None
+
+
 class Outgoing:
     """One file being sent; chunks are resent until the peer acks them."""
 
@@ -662,6 +682,14 @@ class Bridge:
             if reply:
                 self.to_lua([r.encode("utf-8") for r in reply])
             return
+        if line.startswith(b"to|"):
+            # Experimental 4 players: net.send_to(peer, ...) from the mod goes to
+            # that one guest (the peer name from msg.from), not to every guest.
+            _, peer, rest = line.split(b"|", 2)
+            target = peer_target(peer.decode("utf-8", "replace"))
+            if target is not None and hasattr(self.game, "send_to"):
+                self.game.send_to(target, rest, reliable=not rest.startswith(b"pos|"))
+            return
         if line.startswith(b"sendfile|"):
             _, _, path, name = line.decode("utf-8").split("|", 3)
             try:
@@ -740,7 +768,13 @@ class Bridge:
         if b"\n" in pkt or b"\r" in pkt:
             print(f"coopnet: rad med radbrytning från nätet kastad: {pkt[:60]!r}", flush=True)
             return
-        lua_lines.append(pkt)
+        # EXPERIMENTAL 4 players: with more than one guest the mod must know which
+        # guest a line came from. The sender goes in front as from|<peer>|, which
+        # net.lua takes off and keeps in msg.from. Default (1 guest): no change.
+        if self.max_guests > 1 and sender is not None:
+            lua_lines.append(b"from|" + peer_key(sender).encode("utf-8") + b"|" + pkt)
+        else:
+            lua_lines.append(pkt)
         self.received += 1
 
     def pump_files(self, now, lua_lines):
